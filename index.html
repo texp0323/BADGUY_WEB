@@ -117,7 +117,39 @@
   };
 })();
 
-// Ctrl+W cannot be caught, but while the game holds the mouse the browser asks before it closes the tab.
+// Full screen, where Chrome and Edge give a page the keys they keep for themselves in a window: Ctrl+W, Ctrl+T, Ctrl+N and
+// so on. Esc is one of them: pressed it reaches the game, held for two seconds it leaves full screen. Tab stays with the
+// browser, or Alt+Tab would be gone as well.
+(function () {
+  var root = document.documentElement, keys = false, codes = ["Escape", "Space"], k;
+  for (k = 0; k < 26; k++) codes.push("Key" + String.fromCharCode(65 + k));
+  for (k = 0; k < 10; k++) codes.push("Digit" + k);
+  window.bgScreen = function () { return !document.fullscreenElement ? 0 : keys ? 2 : 1; };
+  window.bgFill = function () {
+    if (document.fullscreenElement || !root.requestFullscreen) return;
+    var wait = root.requestFullscreen({ navigationUI: "hide" });
+    if (wait && wait.catch) wait.catch(function () {});
+  };
+  document.addEventListener("fullscreenchange", function () {
+    var kb = navigator.keyboard;
+    keys = false;
+    if (!kb || !kb.lock) return;
+    if (!document.fullscreenElement) { kb.unlock(); return; }
+    kb.lock(codes).then(function () { keys = !!document.fullscreenElement; }, function () {});
+  });
+  // What a page may keep from the browser in a window as well: saving, bookmarks, search, printing, reloading, zoom.
+  function busy() { return document.pointerLockElement || document.fullscreenElement; }
+  window.addEventListener("keydown", function (e) {
+    if (e.code === "F11") {      // the browser's own full screen would not hand over the keys
+      e.preventDefault();
+      if (document.fullscreenElement) document.exitFullscreen(); else window.bgFill();
+    }
+    else if ((e.ctrlKey || e.metaKey) && busy()) e.preventDefault();
+  }, true);
+  window.addEventListener("wheel", function (e) { if (e.ctrlKey && busy()) e.preventDefault(); }, { capture: true, passive: false });
+})();
+
+// In a window Ctrl+W cannot be caught, but while the game holds the mouse the browser asks before it closes the tab.
 window.addEventListener("beforeunload", function (e) {
   if (document.pointerLockElement) { e.preventDefault(); e.returnValue = ""; }
 });
@@ -138,24 +170,29 @@ function fail(m) {
 }
 
 var config = {
-  dataUrl: "Build/5a2d0762e73a6be2038457c0c273659e.data.unityweb",
-  frameworkUrl: "Build/3dee1dff60f3bfde342b641fddc212fc.framework.js.unityweb",
-  codeUrl: "Build/8242e87bfbc912ae7602b7cc4416fbef.wasm.unityweb",
+  dataUrl: "Build/fcb6057a14dd78660de3ff1f3680f1de.data.unityweb",
+  frameworkUrl: "Build/28fff8e410d539df537ef8fb02243808.framework.js.unityweb",
+  codeUrl: "Build/59f2fa4962efc4455dec730389e6b314.wasm.unityweb",
   streamingAssetsUrl: "StreamingAssets",
   companyName: "DefaultCompany",
   productName: "BADGUY",
-  productVersion: "0.1.0",
-  // No more than about 1080 lines: the outlines and the fire are drawn over the whole picture.
-  devicePixelRatio: Math.min(window.devicePixelRatio || 1, Math.max(.5, 1080 / Math.max(window.innerHeight, 1)))
+  // The big files carry a new name in every build. What a browser has once fetched it keeps, and never asks for again; the
+  // version, made out of the names, makes it throw the files of an older build away.
+  cacheControl: function (url) { return /\.(data|wasm|framework\.js)/.test(url) ? "immutable" : "no-store"; },
+  productVersion: "fcb6057a14dd78660de3ff1f3680f1de.data.unityweb 59f2fa4962efc4455dec730389e6b314.wasm.unityweb 28fff8e410d539df537ef8fb02243808.framework.js.unityweb",
+  devicePixelRatio: ratio()
 };
+// No more than about 1080 lines: the outlines and the fire are drawn over the whole picture.
+function ratio() { return Math.min(window.devicePixelRatio || 1, Math.max(.5, 1080 / Math.max(window.innerHeight, 1))); }
 
 if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) fail("키보드와 마우스가 필요한 게임입니다.");
 else {
   var s = document.createElement("script");
-  s.src = "Build/93c38210f91c413292069e7880b39376.loader.js";
+  s.src = "Build/cfd9a0dc08b34ae20e688254079bae76.loader.js";
   s.onerror = function () { fail(""); };
   s.onload = function () {
-    createUnityInstance(canvas, config, show).then(function () {
+    createUnityInstance(canvas, config, show).then(function (game) {
+      window.addEventListener("resize", function () { if (game.Module) game.Module.devicePixelRatio = ratio(); });
       load.hidden = true;
       canvas.focus();
     }).catch(function (e) { fail(String(e && e.message || e)); });
