@@ -170,16 +170,16 @@ function fail(m) {
 }
 
 var config = {
-  dataUrl: "Build/fcb6057a14dd78660de3ff1f3680f1de.data.unityweb",
+  dataUrl: "Build/2ec15be0bb9719d4e0e2767624bdb449.data.unityweb",
   frameworkUrl: "Build/28fff8e410d539df537ef8fb02243808.framework.js.unityweb",
-  codeUrl: "Build/59f2fa4962efc4455dec730389e6b314.wasm.unityweb",
+  codeUrl: "Build/8db1a3d92df2b9504863b84adf62b577.wasm.unityweb",
   streamingAssetsUrl: "StreamingAssets",
   companyName: "DefaultCompany",
   productName: "BADGUY",
   // The big files carry a new name in every build. What a browser has once fetched it keeps, and never asks for again; the
   // version, made out of the names, makes it throw the files of an older build away.
   cacheControl: function (url) { return /\.(data|wasm|framework\.js)/.test(url) ? "immutable" : "no-store"; },
-  productVersion: "fcb6057a14dd78660de3ff1f3680f1de.data.unityweb 59f2fa4962efc4455dec730389e6b314.wasm.unityweb 28fff8e410d539df537ef8fb02243808.framework.js.unityweb",
+  productVersion: "2ec15be0bb9719d4e0e2767624bdb449.data.unityweb 8db1a3d92df2b9504863b84adf62b577.wasm.unityweb 28fff8e410d539df537ef8fb02243808.framework.js.unityweb",
   devicePixelRatio: ratio()
 };
 // No more than about 1080 lines: the outlines and the fire are drawn over the whole picture.
@@ -188,7 +188,7 @@ function ratio() { return Math.min(window.devicePixelRatio || 1, Math.max(.5, 10
 if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) fail("키보드와 마우스가 필요한 게임입니다.");
 else {
   var s = document.createElement("script");
-  s.src = "Build/cfd9a0dc08b34ae20e688254079bae76.loader.js";
+  s.src = "Build/71ce9a2b431043f287348075c684eead.loader.js";
   s.onerror = function () { fail(""); };
   s.onload = function () {
     createUnityInstance(canvas, config, show).then(function (game) {
