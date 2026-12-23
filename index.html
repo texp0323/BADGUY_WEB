@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BADGUY</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0a09; overflow: hidden; }
+  /* never narrower than 16:9, or the menu would run out of the picture on the left */
+  canvas { position: fixed; inset: 0; margin: auto; display: block; width: 100vw; height: min(100vh, 56.25vw); outline: none; background: #0d0a09; }
+  #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 24px; background: #0d0a09; color: #b9b1a6; font: 600 15px/1.6 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; text-align: center; }
+  #load[hidden] { display: none; }
+  #load b { color: #fff6e8; font-size: 52px; line-height: 1; font-style: italic; font-weight: 900; letter-spacing: -1px; }
+  #bar { display: flex; gap: 4px; }
+  #bar i { width: 12px; height: 12px; background: #2b211c; }
+  #bar i.on { background: #e8552b; }
+  #bar i.tip { background: #ffb45a; }
+  #say { max-width: 560px; padding: 0 24px; white-space: pre-line; }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="load"><b>BADGUY</b><div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"></div><div id="say">불러오는 중</div></div>
+<script>
+// A browser gives the game no way to look at the sum of all sounds, so the page does it: whatever Unity sends to the
+// speakers goes through a limiter first, which turns it down for a moment where it would be clipped. The music, known by
+// its length, passes a filter of its own before that, because Unity has no low pass in a browser: see Web.Tone.
+(function () {
+  if (!window.AudioNode || !window.DynamicsCompressorNode) return;
+  var connect = AudioNode.prototype.connect, cut = AudioNode.prototype.disconnect;
+  var hz = 22000;
+  function gate(out) {
+    var c = out.context;
+    if (c.bgGate) return c.bgGate;
+    var lim = c.createDynamicsCompressor(), level = c.createGain();
+    lim.threshold.value = -2;
+    lim.knee.value = 0;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.002;
+    lim.release.value = 0.14;
+    level.gain.value = 0.877;      // takes back what a compressor adds by itself
+    connect.call(lim, level);
+    connect.call(level, out);
+    c.bgTone = c.createBiquadFilter();
+    c.bgTone.type = "lowpass";
+    c.bgTone.frequency.value = hz;
+    connect.call(c.bgTone, lim);
+    window.bgTone = function (to) {
+      hz = Math.min(to, c.sampleRate / 2);
+      c.bgTone.frequency.value = hz;
+    };
+    return c.bgGate = lim;
+  }
+  function real(to) { return to instanceof AudioDestinationNode && to.context instanceof AudioContext; }
+  AudioNode.prototype.connect = function (to) {
+    if (this instanceof AudioBufferSourceNode && this.buffer) to.bgLong = this.buffer.duration > 15;
+    if (!real(to)) return connect.apply(this, arguments);
+    var a = Array.prototype.slice.call(arguments), lim = gate(to);
+    a[0] = this.bgLong ? to.context.bgTone : lim;
+    connect.apply(this, a);
+    return to;
+  };
+  AudioNode.prototype.disconnect = function (to) {
+    if (!real(to)) return cut.apply(this, arguments);
+    return cut.call(this);
+  };
+})();
+
+// A browser unpacks every sound with some 10 ms of nothing in front and as much missing at its end. Blows would come late
+// and the loops of the music would stumble, so what is there is moved to the front.
+(function () {
+  if (!window.BaseAudioContext) return;
+  var decode = BaseAudioContext.prototype.decodeAudioData;
+  function mend(b) {
+    var n = b.length, most = Math.min(n >> 1, Math.round(b.sampleRate * .03)), lead = most, c, d, k;
+    for (c = 0; c < b.numberOfChannels; c++) {
+      d = b.getChannelData(c);
+      for (k = 0; k < lead && Math.abs(d[k]) < 1e-4; k++);
+      lead = k;
+    }
+    if (!lead || lead === most) return b;
+    for (c = 0; c < b.numberOfChannels; c++) {
+      d = b.getChannelData(c);
+      d.copyWithin(0, lead);
+      // A loop goes on into its own beginning: its last moments are played backwards and lead over to the first.
+      for (k = 0; k < lead; k++) d[n - lead + k] = b.duration > 15 ? d[n - lead - 1 - k] * (1 - k / lead) + d[0] * k / lead : 0;
+    }
+    return b;
+  }
+  BaseAudioContext.prototype.decodeAudioData = function (data, ok, no) {
+    if (!ok) return decode.call(this, data).then(mend);
+    return decode.call(this, data, function (b) { ok(mend(b)); }, no);
+  };
+})();
+
+// A place or a loudness that is no number would stop the whole game here. Elsewhere it is passed over, and so it is now.
+(function () {
+  if (!window.AudioParam) return;
+  var v = Object.getOwnPropertyDescriptor(AudioParam.prototype, "value");
+  if (v && v.set) Object.defineProperty(AudioParam.prototype, "value", {
+    configurable: true, enumerable: true, get: v.get,
+    set: function (x) { if (isFinite(x)) v.set.call(this, x); }
+  });
+  var put = window.PannerNode && PannerNode.prototype.setPosition;
+  if (put) PannerNode.prototype.setPosition = function (x, y, z) { if (isFinite(x + y + z)) put.call(this, x, y, z); };
+})();
+
+// A browser may refuse to hold the mouse, for instance right after Esc. That is no error: the game asks again at the next click.
+(function () {
+  var hold = Element.prototype.requestPointerLock;
+  if (!hold) return;
+  Element.prototype.requestPointerLock = function () {
+    var wait = hold.apply(this, arguments);
+    if (wait && wait.catch) wait.catch(function () {});
+    return wait;
+  };
+})();
+
+// Ctrl+W cannot be caught, but while the game holds the mouse the browser asks before it closes the tab.
+window.addEventListener("beforeunload", function (e) {
+  if (document.pointerLockElement) { e.preventDefault(); e.returnValue = ""; }
+});
+
+var canvas = document.getElementById("unity-canvas"), load = document.getElementById("load"),
+  bar = document.getElementById("bar"), say = document.getElementById("say"), DOTS = 24;
+for (var n = 0; n < DOTS; n++) bar.appendChild(document.createElement("i"));
+function show(p) {
+  var on = Math.round(p * DOTS);
+  bar.setAttribute("aria-valuenow", Math.round(p * 100));
+  for (var k = 0; k < DOTS; k++) bar.children[k].className = k < on - 1 ? "on" : k === on - 1 ? "tip" : "";
+  if (p >= .9) say.textContent = "준비하는 중";
+}
+function fail(m) {
+  load.hidden = false;
+  bar.style.display = "none";
+  say.textContent = "게임을 열지 못했습니다. 최신 Chrome이나 Edge에서 다시 열어 보세요.\n" + m;
+}
+
+var config = {
+  dataUrl: "Build/5a2d0762e73a6be2038457c0c273659e.data.unityweb",
+  frameworkUrl: "Build/3dee1dff60f3bfde342b641fddc212fc.framework.js.unityweb",
+  codeUrl: "Build/8242e87bfbc912ae7602b7cc4416fbef.wasm.unityweb",
+  streamingAssetsUrl: "StreamingAssets",
+  companyName: "DefaultCompany",
+  productName: "BADGUY",
+  productVersion: "0.1.0",
+  // No more than about 1080 lines: the outlines and the fire are drawn over the whole picture.
+  devicePixelRatio: Math.min(window.devicePixelRatio || 1, Math.max(.5, 1080 / Math.max(window.innerHeight, 1)))
+};
+
+if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) fail("키보드와 마우스가 필요한 게임입니다.");
+else {
+  var s = document.createElement("script");
+  s.src = "Build/93c38210f91c413292069e7880b39376.loader.js";
+  s.onerror = function () { fail(""); };
+  s.onload = function () {
+    createUnityInstance(canvas, config, show).then(function () {
+      load.hidden = true;
+      canvas.focus();
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+  };
+  document.body.appendChild(s);
+}
+</script>
+</body>
+</html>
